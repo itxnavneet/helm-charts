@@ -1,0 +1,46 @@
+CHART NAME: {{ .Chart.Name }}
+CHART VERSION: {{ .Chart.Version }}
+APP VERSION: {{ .Chart.AppVersion }}
+
+** Please be patient while the chart is being deployed **
+
+Redis can be accessed via port 6379 on the following DNS name from within your cluster:
+
+   {{ include "redis.master.fullname" . }}.{{ include "redis.namespace" . }}.svc.{{ .Values.clusterDomain }}
+
+{{- if .Values.auth.enabled }}
+
+To get your Redis password:
+
+    export REDIS_PASSWORD=$(kubectl get secret --namespace {{ include "redis.namespace" . }} {{ include "redis.fullname" . }} \
+      -o jsonpath="{.data.redis-password}" | base64 -d)
+
+To connect to your Redis server:
+
+    kubectl run redis-client --rm --tty -i --restart='Never' \
+      --image docker.io/redis:7.2.4-alpine \
+      --namespace {{ include "redis.namespace" . }} \
+      --env REDIS_PASSWORD=$REDIS_PASSWORD \
+      --command -- redis-cli -h {{ include "redis.master.fullname" . }} -a $REDIS_PASSWORD
+
+{{- else }}
+
+To connect to your Redis server (no auth):
+
+    kubectl run redis-client --rm --tty -i --restart='Never' \
+      --image docker.io/redis:7.2.4-alpine \
+      --namespace {{ include "redis.namespace" . }} \
+      --command -- redis-cli -h {{ include "redis.master.fullname" . }}
+
+{{- end }}
+
+{{- if .Values.metrics.enabled }}
+
+Metrics are exposed on port {{ .Values.metrics.containerPorts.http }} via the service:
+
+   {{ include "redis.metrics.fullname" . }}.{{ include "redis.namespace" . }}.svc.{{ .Values.clusterDomain }}:{{ .Values.metrics.service.ports.http }}/metrics
+
+{{- if .Values.metrics.serviceMonitor.enabled }}
+A ServiceMonitor has been created — Prometheus Operator will auto-discover this instance.
+{{- end }}
+{{- end }}

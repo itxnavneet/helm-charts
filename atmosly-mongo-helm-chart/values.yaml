@@ -1,0 +1,342 @@
+## @section Global parameters
+global:
+  imageRegistry: ""
+  imagePullSecrets: []
+  storageClass: ""
+  namespaceOverride: ""
+
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: "Addons-Services"
+                operator: In
+                values:
+                  - "true"
+
+## @section Common parameters
+nameOverride: ""
+fullnameOverride: ""
+namespaceOverride: ""
+kubeVersion: ""
+clusterDomain: cluster.local
+extraDeploy: []
+commonLabels: {}
+commonAnnotations: {}
+
+diagnosticMode:
+  enabled: false
+  command:
+    - sleep
+  args:
+    - infinity
+
+## @section MongoDB Image
+## Switched from bitnamilegacy/mongodb → official docker.io/mongo
+image:
+  registry: docker.io
+  repository: mongo
+  tag: "7.0.5"
+  digest: ""
+  pullPolicy: IfNotPresent
+  pullSecrets: []
+  debug: false
+
+## @section Architecture
+## standalone = single pod, no replicaset, no arbiter
+architecture: standalone
+
+## @section Auth
+auth:
+  enabled: true
+  rootUser: root
+  rootPassword: "root"
+  username: ""
+  password: ""
+  database: ""
+  existingSecret: ""
+
+## @section MongoDB configuration
+## Applied via MONGO_INITDB env vars and mounted configmap
+configuration: ""
+existingConfigmap: ""
+
+## initdb scripts — mounted to /docker-entrypoint-initdb.d/
+## Official mongo image runs .js and .sh files automatically on first start
+initdbScripts: {}
+initdbScriptsConfigMap: ""
+
+schedulerName: ""
+enableServiceLinks: true
+automountServiceAccountToken: false
+hostAliases: []
+
+replicaCount: 1
+
+updateStrategy:
+  type: RollingUpdate
+
+podManagementPolicy: OrderedReady
+
+## Override global affinity per-pod if needed (leave empty to use global.affinity)
+affinity: {}
+
+nodeSelector: {}
+tolerations: []
+topologySpreadConstraints: []
+lifecycleHooks: {}
+terminationGracePeriodSeconds: ""
+podLabels: {}
+podAnnotations: {}
+priorityClassName: ""
+runtimeClassName: ""
+
+## Security context — official mongo image runs as UID 999 (mongodb user)
+podSecurityContext:
+  enabled: true
+  fsGroup: 999
+  fsGroupChangePolicy: Always
+  supplementalGroups: []
+  sysctls: []
+
+containerSecurityContext:
+  enabled: true
+  runAsUser: 999
+  runAsNonRoot: true
+  privileged: false
+  readOnlyRootFilesystem: false
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+  seccompProfile:
+    type: "RuntimeDefault"
+
+## Resources — same as existing STS chart
+resources:
+  requests:
+    memory: 300Mi
+    cpu: 200m
+  limits:
+    memory: 700Mi
+    cpu: 500m
+
+containerPorts:
+  mongodb: 27017
+
+livenessProbe:
+  enabled: true
+  initialDelaySeconds: 30
+  periodSeconds: 20
+  timeoutSeconds: 10
+  failureThreshold: 6
+  successThreshold: 1
+
+readinessProbe:
+  enabled: true
+  initialDelaySeconds: 5
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 6
+  successThreshold: 1
+
+startupProbe:
+  enabled: false
+  initialDelaySeconds: 5
+  periodSeconds: 20
+  timeoutSeconds: 10
+  successThreshold: 1
+  failureThreshold: 30
+
+customLivenessProbe: {}
+customReadinessProbe: {}
+customStartupProbe: {}
+initContainers: []
+sidecars: []
+extraVolumeMounts: []
+extraVolumes: []
+extraFlags: []
+extraEnvVars: []
+extraEnvVarsCM: ""
+extraEnvVarsSecret: ""
+annotations: {}
+labels: {}
+
+## @section PDB
+pdb:
+  create: false
+  minAvailable: 1
+  maxUnavailable: ""
+
+## @section Service
+service:
+  nameOverride: ""
+  type: ClusterIP
+  portName: mongodb
+  ports:
+    mongodb: 27017
+  nodePorts:
+    mongodb: ""
+  clusterIP: ""
+  externalIPs: []
+  loadBalancerIP: ""
+  loadBalancerSourceRanges: []
+  extraPorts: []
+  annotations: {}
+  sessionAffinity: None
+  sessionAffinityConfig: {}
+  headless:
+    annotations: {}
+
+## @section Persistence
+persistence:
+  enabled: true
+  name: "datadir"
+  medium: ""
+  existingClaim: ""
+  persistentVolumeReclaimPolicy: Delete
+  storageClass: "standard"
+  accessModes:
+    - ReadWriteOnce
+  size: 8Gi
+  annotations: {}
+  mountPath: /data/db
+  subPath: ""
+
+persistentVolumeClaimRetentionPolicy:
+  enabled: true
+  whenScaled: Retain
+  whenDeleted: Delete
+
+## @section RBAC
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+  automountServiceAccountToken: false
+
+rbac:
+  create: false
+  rules: []
+
+## @section Network Policy
+networkPolicy:
+  enabled: false
+  allowExternal: true
+  allowExternalEgress: true
+  extraIngress: []
+  extraEgress: []
+  ingressNSMatchLabels: {}
+  ingressNSPodMatchLabels: {}
+
+## @section Volume Permissions
+volumePermissions:
+  enabled: false
+
+## @section Metrics — percona/mongodb_exporter (official)
+metrics:
+  enabled: true
+  image:
+    registry: docker.io
+    repository: percona/mongodb_exporter
+    tag: "0.40.0"
+    digest: ""
+    pullPolicy: IfNotPresent
+    pullSecrets: []
+
+  username: ""
+  password: ""
+  compatibleMode: true
+
+  collector:
+    diagnosticdata: true
+    replicasetstatus: true
+    dbstats: false
+    topmetrics: false
+    indexstats: false
+    collstats: false
+
+  extraFlags: ""
+  command: []
+  args: []
+
+  resources:
+    requests:
+      memory: 100Mi
+      cpu: 50m
+    limits:
+      memory: 200Mi
+      cpu: 100m
+
+  containerPort: 9216
+
+  ## percona/mongodb_exporter runs as nobody (UID 65534)
+  containerSecurityContext:
+    enabled: true
+    runAsUser: 65534
+    runAsNonRoot: true
+    privileged: false
+    readOnlyRootFilesystem: false
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+    seccompProfile:
+      type: "RuntimeDefault"
+
+  service:
+    annotations:
+      prometheus.io/scrape: "true"
+      prometheus.io/port: "9216"
+      prometheus.io/path: "/metrics"
+    type: ClusterIP
+    ports:
+      metrics: 9216
+    extraPorts: []
+
+  livenessProbe:
+    enabled: true
+    initialDelaySeconds: 15
+    periodSeconds: 5
+    timeoutSeconds: 10
+    failureThreshold: 3
+    successThreshold: 1
+
+  readinessProbe:
+    enabled: true
+    initialDelaySeconds: 5
+    periodSeconds: 5
+    timeoutSeconds: 10
+    failureThreshold: 3
+    successThreshold: 1
+
+  startupProbe:
+    enabled: false
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 5
+    successThreshold: 1
+    failureThreshold: 30
+
+  customLivenessProbe: {}
+  customReadinessProbe: {}
+  customStartupProbe: {}
+  extraVolumeMounts: []
+
+  serviceMonitor:
+    enabled: true
+    namespace: ""
+    interval: 30s
+    scrapeTimeout: ""
+    relabelings: []
+    metricRelabelings: []
+    labels:
+      release: prometheus-operator
+    selector: {}
+    honorLabels: false
+    jobLabel: ""
+
+  prometheusRule:
+    enabled: false
+    additionalLabels: {}
+    namespace: ""
+    rules: []

@@ -1,0 +1,48 @@
+CHART NAME: {{ .Chart.Name }}
+CHART VERSION: {{ .Chart.Version }}
+APP VERSION: {{ .Chart.AppVersion }}
+
+** Please be patient while the chart is being deployed **
+
+MongoDB can be accessed via port 27017 on the following DNS name from within your cluster:
+
+   {{ include "mongodb.standalone.fullname" . }}.{{ include "mongodb.namespace" . }}.svc.{{ .Values.clusterDomain }}
+
+{{- if .Values.auth.enabled }}
+
+To get your root password:
+
+    export MONGODB_ROOT_PASSWORD=$(kubectl get secret --namespace {{ include "mongodb.namespace" . }} {{ include "mongodb.secretName" . }} \
+      -o jsonpath="{.data.mongodb-root-password}" | base64 -d)
+
+To connect to your database:
+
+    kubectl run mongodb-client --rm --tty -i --restart='Never' \
+      --image docker.io/mongo:7.0.5 \
+      --namespace {{ include "mongodb.namespace" . }} \
+      --env MONGODB_ROOT_PASSWORD=$MONGODB_ROOT_PASSWORD \
+      --command -- mongosh \
+        "mongodb://{{ .Values.auth.rootUser }}:$MONGODB_ROOT_PASSWORD@{{ include "mongodb.standalone.fullname" . }}.{{ include "mongodb.namespace" . }}.svc.{{ .Values.clusterDomain }}/admin"
+
+{{- else }}
+
+To connect to your database (no auth):
+
+    kubectl run mongodb-client --rm --tty -i --restart='Never' \
+      --image docker.io/mongo:7.0.5 \
+      --namespace {{ include "mongodb.namespace" . }} \
+      --command -- mongosh \
+        "mongodb://{{ include "mongodb.standalone.fullname" . }}.{{ include "mongodb.namespace" . }}.svc.{{ .Values.clusterDomain }}"
+
+{{- end }}
+
+{{- if .Values.metrics.enabled }}
+
+Metrics are exposed on port {{ .Values.metrics.containerPort }} via the service:
+
+   {{ include "mongodb.metrics.fullname" . }}.{{ include "mongodb.namespace" . }}.svc.{{ .Values.clusterDomain }}:{{ .Values.metrics.service.ports.metrics }}/metrics
+
+{{- if .Values.metrics.serviceMonitor.enabled }}
+A ServiceMonitor has been created — Prometheus Operator will auto-discover this instance.
+{{- end }}
+{{- end }}

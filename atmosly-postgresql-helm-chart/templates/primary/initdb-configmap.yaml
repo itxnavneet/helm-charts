@@ -1,0 +1,19 @@
+{{- if and .Values.primary.initdb.scripts (not .Values.primary.initdb.scriptsConfigMap) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ printf "%s-init-scripts" (include "postgresql.primary.fullname" .) }}
+  namespace: {{ include "postgresql.namespace" . | quote }}
+  labels:
+    {{- include "postgresql.labels" . | nindent 4 }}
+    app.kubernetes.io/component: primary
+  {{- if .Values.commonAnnotations }}
+  annotations:
+    {{- toYaml .Values.commonAnnotations | nindent 4 }}
+  {{- end }}
+data:
+  {{- range $key, $val := .Values.primary.initdb.scripts }}
+  {{ $key }}: |-
+    {{ tpl $val $ | nindent 4 }}
+  {{- end }}
+{{- end }}

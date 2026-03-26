@@ -1,0 +1,372 @@
+## @section Global parameters
+global:
+  imageRegistry: ""
+  imagePullSecrets: []
+  storageClass: ""
+
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: "Addons-Services"
+                operator: In
+                values:
+                  - "true"
+
+## MySQL metrics exporter credentials
+mysql_metrics_exporter:
+  password: "navneet@100"
+
+## @section Common parameters
+kubeVersion: ""
+nameOverride: ""
+fullnameOverride: ""
+namespaceOverride: ""
+clusterDomain: cluster.local
+commonAnnotations: {}
+commonLabels: {}
+extraDeploy: []
+
+diagnosticMode:
+  enabled: false
+  command:
+    - sleep
+  args:
+    - infinity
+
+## @section MySQL Image
+## Switched from bitnamilegacy/mysql → official docker.io/mysql
+image:
+  registry: docker.io
+  repository: mysql
+  tag: "8.0.35"
+  digest: ""
+  pullPolicy: IfNotPresent
+  pullSecrets: []
+  debug: false
+
+## @section MySQL Architecture
+## standalone = single primary, no replication
+architecture: standalone
+
+## @section MySQL Auth
+auth:
+  rootPassword: "root"
+  createDatabase: true
+  database: "test_db"
+  username: "user"
+  password: "password"
+  existingSecret: ""
+  usePasswordFiles: false
+  customPasswordFiles: {}
+  defaultAuthenticationPlugin: ""
+
+## @section Init DB Scripts
+## Mounted to /docker-entrypoint-initdb.d/ inside the container
+initdbScripts:
+  zzz-grant-admin.sql: |
+    GRANT ALL PRIVILEGES ON *.* TO 'user'@'%' WITH GRANT OPTION;
+    FLUSH PRIVILEGES;
+
+initdbScriptsConfigMap: ""
+startdbScripts: {}
+startdbScriptsConfigMap: ""
+
+## @section MySQL Primary parameters
+primary:
+  name: primary
+  replicaCount: 1
+
+  command: []
+  args: []
+  lifecycleHooks: {}
+  hostAliases: []
+
+  ## MySQL config — paths updated for official image (no /bitnami/* paths)
+  configuration: |-
+    [mysqld]
+    default_authentication_plugin=mysql_native_password
+    skip-name-resolve
+    explicit_defaults_for_timestamp
+    port=3306
+    socket=/var/run/mysqld/mysqld.sock
+    datadir=/var/lib/mysql
+    tmpdir=/tmp
+    max_allowed_packet=16M
+    bind-address=0.0.0.0
+    pid-file=/var/run/mysqld/mysqld.pid
+    log-error=/var/log/mysql/error.log
+    character-set-server=UTF8
+    collation-server=utf8_general_ci
+    slow_query_log=1
+    slow_query_log_file=/var/lib/mysql/slow-log.log
+    long_query_time=10.0
+
+    [client]
+    port=3306
+    socket=/var/run/mysqld/mysqld.sock
+    default-character-set=UTF8
+
+    [manager]
+    port=3306
+    socket=/var/run/mysqld/mysqld.sock
+    pid-file=/var/run/mysqld/mysqld.pid
+
+  existingConfigmap: ""
+
+  updateStrategy:
+    type: RollingUpdate
+
+  podAnnotations: {}
+  podAffinityPreset: ""
+  podAntiAffinityPreset: soft
+
+  nodeAffinityPreset:
+    type: ""
+    key: ""
+    values: []
+
+  ## Override global affinity per-pod if needed (leave empty to use global.affinity)
+  affinity: {}
+
+  nodeSelector: {}
+  tolerations: []
+  priorityClassName: ""
+  runtimeClassName: ""
+  schedulerName: ""
+  terminationGracePeriodSeconds: ""
+  topologySpreadConstraints: []
+  podManagementPolicy: ""
+
+  ## Security context — official MySQL image runs as UID 999
+  podSecurityContext:
+    enabled: true
+    fsGroup: 999
+
+  containerSecurityContext:
+    enabled: true
+    runAsUser: 999
+    runAsNonRoot: false        # official mysql image needs root for init then drops to mysql user
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+    seccompProfile:
+      type: "RuntimeDefault"
+
+  ## Resources — same as existing STS chart
+  resources:
+    limits:
+      cpu: 350m
+      memory: 1Gi
+    requests:
+      cpu: 200m
+      memory: 700Mi
+
+  livenessProbe:
+    enabled: true
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 1
+    failureThreshold: 3
+    successThreshold: 1
+
+  readinessProbe:
+    enabled: true
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 1
+    failureThreshold: 3
+    successThreshold: 1
+
+  startupProbe:
+    enabled: true
+    initialDelaySeconds: 15
+    periodSeconds: 10
+    timeoutSeconds: 1
+    failureThreshold: 10
+    successThreshold: 1
+
+  customLivenessProbe: {}
+  customReadinessProbe: {}
+  customStartupProbe: {}
+
+  extraFlags: ""
+  extraEnvVars: []
+  extraEnvVarsCM: ""
+  extraEnvVarsSecret: ""
+  extraPodSpec: {}
+  extraPorts: []
+
+  persistence:
+    enabled: true
+    existingClaim: ""
+    persistentVolumeReclaimPolicy: Delete
+    subPath: ""
+    storageClass: "standard"
+    annotations: {}
+    accessModes:
+      - ReadWriteOnce
+    size: 8Gi
+    selector: {}
+
+  persistentVolumeClaimRetentionPolicy:
+    enabled: true
+    whenScaled: Retain
+    whenDeleted: Delete
+
+  extraVolumes: []
+  extraVolumeMounts: []
+  initContainers: []
+
+  ## Slow-log sidecar — path updated for official MySQL image
+  sidecars:
+    - name: slow-log
+      image: busybox:1.36
+      args: [/bin/sh, -c, 'tail -n+1 -F /var/lib/mysql/slow-log.log']
+      volumeMounts:
+        - name: data
+          mountPath: /var/lib/mysql
+
+  service:
+    type: ClusterIP
+    ports:
+      mysql: 3306
+    nodePorts:
+      mysql: ""
+    clusterIP: ""
+    loadBalancerIP: ""
+    externalTrafficPolicy: Cluster
+    loadBalancerSourceRanges: []
+    extraPorts: []
+    annotations: {}
+    sessionAffinity: None
+    sessionAffinityConfig: {}
+    headless:
+      annotations: {}
+
+  pdb:
+    create: false
+    minAvailable: 1
+    maxUnavailable: ""
+
+  podLabels: {}
+
+## @section RBAC parameters
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+  automountServiceAccountToken: true
+
+rbac:
+  create: false
+  rules: []
+
+## @section Network Policy
+networkPolicy:
+  enabled: false
+  allowExternal: true
+  explicitNamespacesSelector: {}
+
+## @section Volume Permissions
+volumePermissions:
+  enabled: false
+
+## @section Metrics — mysqld-exporter → official prom/mysqld-exporter
+metrics:
+  enabled: true
+  image:
+    registry: docker.io
+    repository: prom/mysqld-exporter
+    tag: "v0.15.1"
+    digest: ""
+    pullPolicy: IfNotPresent
+    pullSecrets: []
+
+  containerSecurityContext:
+    enabled: true
+    runAsUser: 65534    # nobody — prom/mysqld-exporter runs as nobody
+    runAsNonRoot: true
+
+  service:
+    type: ClusterIP
+    port: 9104
+    clusterIP: ""
+    annotations:
+      prometheus.io/scrape: "true"
+      prometheus.io/path: "/metrics"
+      prometheus.io/port: "9104"
+
+  extraArgs:
+    primary:
+      - --collect.auto_increment.columns
+      - --collect.binlog_size
+      - --collect.engine_innodb_status
+      - --collect.global_status
+      - --collect.global_variables
+      - --collect.info_schema.clientstats
+      - --collect.info_schema.innodb_metrics
+      - --collect.info_schema.innodb_tablespaces
+      - --collect.info_schema.innodb_cmp
+      - --collect.info_schema.innodb_cmpmem
+      - --collect.info_schema.processlist
+      - --collect.info_schema.processlist.min_time=0
+      - --collect.info_schema.query_response_time
+      - --collect.info_schema.tables
+      - --collect.info_schema.tables.databases=*
+      - --collect.info_schema.tablestats
+      - --collect.info_schema.userstats
+      - --collect.perf_schema.eventsstatements
+      - --collect.perf_schema.eventsstatements.digest_text_limit=120
+      - --collect.perf_schema.eventsstatements.timelimit=86400
+      - --collect.perf_schema.eventswaits
+      - --collect.perf_schema.file_events
+      - --collect.perf_schema.file_instances
+      - --collect.perf_schema.indexiowaits
+      - --collect.perf_schema.tableiowaits
+      - --collect.perf_schema.tablelocks
+
+  resources:
+    limits:
+      cpu: 200m
+      memory: 500Mi
+    requests:
+      cpu: 10m
+      memory: 50Mi
+
+  livenessProbe:
+    enabled: true
+    initialDelaySeconds: 120
+    periodSeconds: 10
+    timeoutSeconds: 1
+    successThreshold: 1
+    failureThreshold: 3
+
+  readinessProbe:
+    enabled: true
+    initialDelaySeconds: 30
+    periodSeconds: 10
+    timeoutSeconds: 1
+    successThreshold: 1
+    failureThreshold: 3
+
+  serviceMonitor:
+    enabled: true
+    namespace: ""
+    jobLabel: ""
+    interval: 30s
+    scrapeTimeout: ""
+    relabelings: []
+    metricRelabelings: []
+    selector: {}
+    honorLabels: false
+    labels:
+      release: prometheus-operator
+    annotations: {}
+
+  prometheusRule:
+    enabled: false
+    namespace: ""
+    additionalLabels: {}
+    rules: []

@@ -1,0 +1,19 @@
+{{- if not .Values.existingConfigmap }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ printf "%s-configuration" (include "redis.fullname" .) }}
+  namespace: {{ include "redis.namespace" . | quote }}
+  labels:
+    {{- include "redis.labels" . | nindent 4 }}
+  {{- if .Values.commonAnnotations }}
+  annotations:
+    {{- toYaml .Values.commonAnnotations | nindent 4 }}
+  {{- end }}
+data:
+  redis.conf: |-
+    {{ .Values.commonConfiguration | nindent 4 }}
+    {{- if .Values.master.configuration }}
+    {{ .Values.master.configuration | nindent 4 }}
+    {{- end }}
+{{- end }}

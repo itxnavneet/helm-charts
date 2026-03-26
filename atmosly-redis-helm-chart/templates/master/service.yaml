@@ -1,0 +1,66 @@
+## Master ClusterIP Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "redis.master.fullname" . }}
+  namespace: {{ include "redis.namespace" . | quote }}
+  labels:
+    {{- include "redis.labels" . | nindent 4 }}
+    app.kubernetes.io/component: master
+  {{- if or .Values.master.service.annotations .Values.commonAnnotations }}
+  annotations:
+    {{- if .Values.commonAnnotations }}
+    {{- toYaml .Values.commonAnnotations | nindent 4 }}
+    {{- end }}
+    {{- if .Values.master.service.annotations }}
+    {{- toYaml .Values.master.service.annotations | nindent 4 }}
+    {{- end }}
+  {{- end }}
+spec:
+  type: {{ .Values.master.service.type }}
+  {{- if and .Values.master.service.clusterIP (eq .Values.master.service.type "ClusterIP") }}
+  clusterIP: {{ .Values.master.service.clusterIP }}
+  {{- end }}
+  sessionAffinity: {{ .Values.master.service.sessionAffinity }}
+  {{- if .Values.master.service.sessionAffinityConfig }}
+  sessionAffinityConfig:
+    {{- toYaml .Values.master.service.sessionAffinityConfig | nindent 4 }}
+  {{- end }}
+  internalTrafficPolicy: {{ .Values.master.service.internalTrafficPolicy }}
+  ports:
+    - name: tcp-redis
+      port: {{ .Values.master.service.ports.redis }}
+      targetPort: redis
+      protocol: TCP
+      {{- if and (or (eq .Values.master.service.type "NodePort") (eq .Values.master.service.type "LoadBalancer")) .Values.master.service.nodePorts.redis }}
+      nodePort: {{ .Values.master.service.nodePorts.redis }}
+      {{- end }}
+    {{- if .Values.master.service.extraPorts }}
+    {{- toYaml .Values.master.service.extraPorts | nindent 4 }}
+    {{- end }}
+  selector:
+    {{- include "redis.master.selectorLabels" . | nindent 4 }}
+---
+## Headless Service — required by StatefulSet for DNS pod addressing
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "redis.master.headless.fullname" . }}
+  namespace: {{ include "redis.namespace" . | quote }}
+  labels:
+    {{- include "redis.labels" . | nindent 4 }}
+    app.kubernetes.io/component: master
+  {{- if .Values.commonAnnotations }}
+  annotations:
+    {{- toYaml .Values.commonAnnotations | nindent 4 }}
+  {{- end }}
+spec:
+  type: ClusterIP
+  clusterIP: None
+  ports:
+    - name: tcp-redis
+      port: {{ .Values.master.service.ports.redis }}
+      targetPort: redis
+      protocol: TCP
+  selector:
+    {{- include "redis.master.selectorLabels" . | nindent 4 }}

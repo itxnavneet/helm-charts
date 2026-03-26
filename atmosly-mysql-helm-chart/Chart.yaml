@@ -1,0 +1,31 @@
+annotations:
+  category: Database
+  images: |
+    - name: mysql
+      image: docker.io/mysql:8.0.35
+    - name: mysqld-exporter
+      image: docker.io/prom/mysqld-exporter:v0.15.1
+    - name: busybox
+      image: docker.io/busybox:1.36
+  licenses: Apache-2.0
+apiVersion: v2
+appVersion: "8.0.35"
+description: >
+  MySQL self-managed standalone Helm chart for Atmosly datasources.
+  Non-HA, no backup/restore. Single primary instance only.
+home: https://atmosly-builder.github.io/atmosly-mysql-helm-chart/
+icon: https://www.mysql.com/common/logos/logo-mysql-170x115.png
+keywords:
+  - mysql
+  - database
+  - sql
+  - standalone
+  - atmosly
+maintainers:
+  - name: SquareOps
+    url: https://github.com/atmosly-builder
+name: mysql
+sources:
+  - https://atmosly-builder.github.io/atmosly-mysql-helm-chart/
+type: application
+version: 1.0.0

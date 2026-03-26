@@ -1,0 +1,374 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "redis.master.fullname" . }}
+  namespace: {{ include "redis.namespace" . | quote }}
+  labels:
+    {{- include "redis.labels" . | nindent 4 }}
+    app.kubernetes.io/component: master
+  {{- if .Values.commonAnnotations }}
+  annotations:
+    {{- toYaml .Values.commonAnnotations | nindent 4 }}
+  {{- end }}
+spec:
+  ## Standalone — always 1 replica
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "redis.master.selectorLabels" . | nindent 6 }}
+  serviceName: {{ include "redis.master.headless.fullname" . }}
+  updateStrategy:
+    {{- toYaml .Values.master.updateStrategy | nindent 4 }}
+  {{- if .Values.master.persistentVolumeClaimRetentionPolicy.enabled }}
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: {{ .Values.master.persistentVolumeClaimRetentionPolicy.whenDeleted }}
+    whenScaled: {{ .Values.master.persistentVolumeClaimRetentionPolicy.whenScaled }}
+  {{- end }}
+  template:
+    metadata:
+      annotations:
+        checksum/configmap: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- if .Values.master.podAnnotations }}
+        {{- toYaml .Values.master.podAnnotations | nindent 8 }}
+        {{- end }}
+        {{- if and .Values.metrics.enabled .Values.metrics.podAnnotations }}
+        {{- toYaml .Values.metrics.podAnnotations | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "redis.master.selectorLabels" . | nindent 8 }}
+        {{- if .Values.master.podLabels }}
+        {{- toYaml .Values.master.podLabels | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "redis.master.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.master.automountServiceAccountToken }}
+      {{- include "redis.imagePullSecrets" . | nindent 6 }}
+      {{- if .Values.master.hostAliases }}
+      hostAliases:
+        {{- toYaml .Values.master.hostAliases | nindent 8 }}
+      {{- end }}
+      {{- if .Values.master.priorityClassName }}
+      priorityClassName: {{ .Values.master.priorityClassName | quote }}
+      {{- end }}
+      {{- if .Values.master.schedulerName }}
+      schedulerName: {{ .Values.master.schedulerName | quote }}
+      {{- end }}
+      {{- if .Values.master.terminationGracePeriodSeconds }}
+      terminationGracePeriodSeconds: {{ .Values.master.terminationGracePeriodSeconds }}
+      {{- end }}
+      {{- if .Values.master.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- toYaml .Values.master.topologySpreadConstraints | nindent 8 }}
+      {{- end }}
+      {{- if .Values.master.shareProcessNamespace }}
+      shareProcessNamespace: {{ .Values.master.shareProcessNamespace }}
+      {{- end }}
+      {{- if .Values.master.dnsPolicy }}
+      dnsPolicy: {{ .Values.master.dnsPolicy }}
+      {{- end }}
+      {{- if .Values.master.dnsConfig }}
+      dnsConfig:
+        {{- toYaml .Values.master.dnsConfig | nindent 8 }}
+      {{- end }}
+      {{- if .Values.master.podSecurityContext.enabled }}
+      securityContext:
+        fsGroup: {{ .Values.master.podSecurityContext.fsGroup }}
+        fsGroupChangePolicy: {{ .Values.master.podSecurityContext.fsGroupChangePolicy }}
+        {{- if .Values.master.podSecurityContext.sysctls }}
+        sysctls:
+          {{- toYaml .Values.master.podSecurityContext.sysctls | nindent 10 }}
+        {{- end }}
+      {{- end }}
+      {{- $affinity := include "redis.master.affinity" . }}
+      {{- if $affinity }}
+      affinity:
+        {{- $affinity | nindent 8 }}
+      {{- end }}
+      {{- if .Values.master.nodeSelector }}
+      nodeSelector:
+        {{- toYaml .Values.master.nodeSelector | nindent 8 }}
+      {{- end }}
+      {{- if .Values.master.tolerations }}
+      tolerations:
+        {{- toYaml .Values.master.tolerations | nindent 8 }}
+      {{- end }}
+
+      ##
+      ## Init Containers
+      ##
+      {{- if .Values.master.initContainers }}
+      initContainers:
+        {{- toYaml .Values.master.initContainers | nindent 8 }}
+      {{- end }}
+
+      ##
+      ## Containers
+      ##
+      containers:
+        ## -------------------------------------------------------------------
+        ## Redis Master
+        ## -------------------------------------------------------------------
+        - name: redis
+          image: {{ include "redis.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy | quote }}
+          {{- if .Values.master.containerSecurityContext.enabled }}
+          securityContext:
+            runAsUser: {{ .Values.master.containerSecurityContext.runAsUser }}
+            runAsGroup: {{ .Values.master.containerSecurityContext.runAsGroup }}
+            runAsNonRoot: {{ .Values.master.containerSecurityContext.runAsNonRoot }}
+            allowPrivilegeEscalation: {{ .Values.master.containerSecurityContext.allowPrivilegeEscalation }}
+            capabilities:
+              drop: {{ toJson .Values.master.containerSecurityContext.capabilities.drop }}
+            seccompProfile:
+              type: {{ .Values.master.containerSecurityContext.seccompProfile.type }}
+          {{- end }}
+          {{- if .Values.diagnosticMode.enabled }}
+          command: {{- toYaml .Values.diagnosticMode.command | nindent 12 }}
+          args: {{- toYaml .Values.diagnosticMode.args | nindent 12 }}
+          {{- else }}
+          command:
+            - redis-server
+            - /etc/redis/redis.conf
+            {{- if .Values.auth.enabled }}
+            - --requirepass
+            - $(REDIS_PASSWORD)
+            {{- end }}
+            {{- range .Values.master.extraFlags }}
+            - {{ . }}
+            {{- end }}
+          {{- end }}
+          env:
+            - name: REDIS_PORT
+              value: {{ .Values.master.containerPorts.redis | quote }}
+            {{- if .Values.auth.enabled }}
+            - name: REDIS_PASSWORD
+              {{- if .Values.auth.existingSecret }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.auth.existingSecret }}
+                  key: {{ .Values.auth.existingSecretPasswordKey | default "redis-password" }}
+              {{- else }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "redis.fullname" . }}
+                  key: redis-password
+              {{- end }}
+            {{- end }}
+            {{- if .Values.master.extraEnvVars }}
+            {{- toYaml .Values.master.extraEnvVars | nindent 12 }}
+            {{- end }}
+          {{- if or .Values.master.extraEnvVarsCM .Values.master.extraEnvVarsSecret }}
+          envFrom:
+            {{- if .Values.master.extraEnvVarsCM }}
+            - configMapRef:
+                name: {{ .Values.master.extraEnvVarsCM }}
+            {{- end }}
+            {{- if .Values.master.extraEnvVarsSecret }}
+            - secretRef:
+                name: {{ .Values.master.extraEnvVarsSecret }}
+            {{- end }}
+          {{- end }}
+          ports:
+            - name: redis
+              containerPort: {{ .Values.master.containerPorts.redis }}
+              protocol: TCP
+          {{- if not .Values.diagnosticMode.enabled }}
+          {{- if .Values.master.startupProbe.enabled }}
+          startupProbe:
+            exec:
+              command:
+                - redis-cli
+                - -p
+                - {{ .Values.master.containerPorts.redis | quote }}
+                {{- if .Values.auth.enabled }}
+                - -a
+                - $(REDIS_PASSWORD)
+                {{- end }}
+                - ping
+            initialDelaySeconds: {{ .Values.master.startupProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.master.startupProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.master.startupProbe.timeoutSeconds }}
+            successThreshold: {{ .Values.master.startupProbe.successThreshold }}
+            failureThreshold: {{ .Values.master.startupProbe.failureThreshold }}
+          {{- end }}
+          {{- if .Values.master.livenessProbe.enabled }}
+          livenessProbe:
+            exec:
+              command:
+                - redis-cli
+                - -p
+                - {{ .Values.master.containerPorts.redis | quote }}
+                {{- if .Values.auth.enabled }}
+                - -a
+                - $(REDIS_PASSWORD)
+                {{- end }}
+                - ping
+            initialDelaySeconds: {{ .Values.master.livenessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.master.livenessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.master.livenessProbe.timeoutSeconds }}
+            successThreshold: {{ .Values.master.livenessProbe.successThreshold }}
+            failureThreshold: {{ .Values.master.livenessProbe.failureThreshold }}
+          {{- end }}
+          {{- if .Values.master.readinessProbe.enabled }}
+          readinessProbe:
+            exec:
+              command:
+                - redis-cli
+                - -p
+                - {{ .Values.master.containerPorts.redis | quote }}
+                {{- if .Values.auth.enabled }}
+                - -a
+                - $(REDIS_PASSWORD)
+                {{- end }}
+                - ping
+            initialDelaySeconds: {{ .Values.master.readinessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.master.readinessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.master.readinessProbe.timeoutSeconds }}
+            successThreshold: {{ .Values.master.readinessProbe.successThreshold }}
+            failureThreshold: {{ .Values.master.readinessProbe.failureThreshold }}
+          {{- end }}
+          {{- end }}
+          {{- if .Values.master.lifecycleHooks }}
+          lifecycle:
+            {{- toYaml .Values.master.lifecycleHooks | nindent 12 }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.master.resources | nindent 12 }}
+          volumeMounts:
+            - name: redis-data
+              mountPath: {{ .Values.master.persistence.path }}
+              {{- if .Values.master.persistence.subPath }}
+              subPath: {{ .Values.master.persistence.subPath }}
+              {{- end }}
+            - name: config
+              mountPath: /etc/redis/redis.conf
+              subPath: redis.conf
+            {{- if .Values.master.extraVolumeMounts }}
+            {{- toYaml .Values.master.extraVolumeMounts | nindent 12 }}
+            {{- end }}
+
+        ## -------------------------------------------------------------------
+        ## redis_exporter sidecar (oliver006/redis_exporter — official image)
+        ## -------------------------------------------------------------------
+        {{- if .Values.metrics.enabled }}
+        - name: metrics
+          image: {{ include "redis.metrics.image" . }}
+          imagePullPolicy: {{ .Values.metrics.image.pullPolicy | quote }}
+          {{- if .Values.metrics.containerSecurityContext.enabled }}
+          securityContext:
+            runAsUser: {{ .Values.metrics.containerSecurityContext.runAsUser }}
+            runAsGroup: {{ .Values.metrics.containerSecurityContext.runAsGroup }}
+            runAsNonRoot: {{ .Values.metrics.containerSecurityContext.runAsNonRoot }}
+            allowPrivilegeEscalation: {{ .Values.metrics.containerSecurityContext.allowPrivilegeEscalation }}
+            capabilities:
+              drop: {{ toJson .Values.metrics.containerSecurityContext.capabilities.drop }}
+            seccompProfile:
+              type: {{ .Values.metrics.containerSecurityContext.seccompProfile.type }}
+          {{- end }}
+          env:
+            - name: REDIS_ADDR
+              value: "redis://localhost:{{ .Values.master.containerPorts.redis }}"
+            {{- if .Values.auth.enabled }}
+            - name: REDIS_PASSWORD
+              {{- if .Values.auth.existingSecret }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.auth.existingSecret }}
+                  key: {{ .Values.auth.existingSecretPasswordKey | default "redis-password" }}
+              {{- else }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "redis.fullname" . }}
+                  key: redis-password
+              {{- end }}
+            {{- end }}
+            {{- if .Values.metrics.extraEnvVars }}
+            {{- toYaml .Values.metrics.extraEnvVars | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: http-metrics
+              containerPort: {{ .Values.metrics.containerPorts.http }}
+              protocol: TCP
+          {{- if not .Values.diagnosticMode.enabled }}
+          {{- if .Values.metrics.livenessProbe.enabled }}
+          livenessProbe:
+            httpGet:
+              path: /metrics
+              port: http-metrics
+            initialDelaySeconds: {{ .Values.metrics.livenessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.metrics.livenessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.metrics.livenessProbe.timeoutSeconds }}
+            successThreshold: {{ .Values.metrics.livenessProbe.successThreshold }}
+            failureThreshold: {{ .Values.metrics.livenessProbe.failureThreshold }}
+          {{- end }}
+          {{- if .Values.metrics.readinessProbe.enabled }}
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: http-metrics
+            initialDelaySeconds: {{ .Values.metrics.readinessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.metrics.readinessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.metrics.readinessProbe.timeoutSeconds }}
+            successThreshold: {{ .Values.metrics.readinessProbe.successThreshold }}
+            failureThreshold: {{ .Values.metrics.readinessProbe.failureThreshold }}
+          {{- end }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.metrics.resources | nindent 12 }}
+          {{- if .Values.metrics.extraVolumeMounts }}
+          volumeMounts:
+            {{- toYaml .Values.metrics.extraVolumeMounts | nindent 12 }}
+          {{- end }}
+        {{- end }}
+
+        ## -------------------------------------------------------------------
+        ## Extra sidecars
+        ## -------------------------------------------------------------------
+        {{- if .Values.master.sidecars }}
+        {{- toYaml .Values.master.sidecars | nindent 8 }}
+        {{- end }}
+
+      volumes:
+        - name: config
+          configMap:
+            name: {{ if .Values.existingConfigmap }}{{ .Values.existingConfigmap }}{{ else }}{{ printf "%s-configuration" (include "redis.fullname" .) }}{{ end }}
+        {{- if not .Values.master.persistence.enabled }}
+        - name: redis-data
+          emptyDir: {}
+        {{- end }}
+        {{- if .Values.master.extraVolumes }}
+        {{- toYaml .Values.master.extraVolumes | nindent 8 }}
+        {{- end }}
+        {{- if .Values.metrics.extraVolumes }}
+        {{- toYaml .Values.metrics.extraVolumes | nindent 8 }}
+        {{- end }}
+
+  ## -------------------------------------------------------------------------
+  ## PVC templates
+  ## -------------------------------------------------------------------------
+  {{- if .Values.master.persistence.enabled }}
+  volumeClaimTemplates:
+    - metadata:
+        name: redis-data
+        {{- if .Values.master.persistence.annotations }}
+        annotations:
+          {{- toYaml .Values.master.persistence.annotations | nindent 10 }}
+        {{- end }}
+        {{- if .Values.master.persistence.labels }}
+        labels:
+          {{- toYaml .Values.master.persistence.labels | nindent 10 }}
+        {{- end }}
+      spec:
+        accessModes:
+          {{- range .Values.master.persistence.accessModes }}
+          - {{ . | quote }}
+          {{- end }}
+        {{- include "redis.master.storageClass" . | nindent 8 }}
+        resources:
+          requests:
+            storage: {{ .Values.master.persistence.size | quote }}
+        {{- if .Values.master.persistence.selector }}
+        selector:
+          {{- toYaml .Values.master.persistence.selector | nindent 10 }}
+        {{- end }}
+  {{- end }}

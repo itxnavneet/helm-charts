@@ -1,0 +1,41 @@
+{{- if not .Values.primary.existingConfigmap }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ printf "%s-primary" (include "mysql.fullname" .) }}
+  namespace: {{ include "mysql.namespace" . | quote }}
+  labels:
+    {{- include "mysql.labels" . | nindent 4 }}
+    app.kubernetes.io/component: primary
+  {{- if .Values.commonAnnotations }}
+  annotations:
+    {{- toYaml .Values.commonAnnotations | nindent 4 }}
+  {{- end }}
+data:
+  my.cnf: |-
+    {{ tpl .Values.primary.configuration $ | nindent 4 }}
+{{- end }}
+
+{{/* Separate ConfigMap for initdb scripts mounted to /docker-entrypoint-initdb.d/ */}}
+{{- if or .Values.initdbScripts .Values.initdbScriptsConfigMap }}
+{{- if not .Values.initdbScriptsConfigMap }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ printf "%s-initdb" (include "mysql.fullname" .) }}
+  namespace: {{ include "mysql.namespace" . | quote }}
+  labels:
+    {{- include "mysql.labels" . | nindent 4 }}
+    app.kubernetes.io/component: primary
+  {{- if .Values.commonAnnotations }}
+  annotations:
+    {{- toYaml .Values.commonAnnotations | nindent 4 }}
+  {{- end }}
+data:
+  {{- range $key, $val := .Values.initdbScripts }}
+  {{ $key }}: |-
+    {{ tpl $val $ | nindent 4 }}
+  {{- end }}
+{{- end }}
+{{- end }}

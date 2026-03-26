@@ -1,0 +1,70 @@
+## Primary ClusterIP service
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "mysql.primary.fullname" . }}
+  namespace: {{ include "mysql.namespace" . | quote }}
+  labels:
+    {{- include "mysql.labels" . | nindent 4 }}
+    app.kubernetes.io/component: primary
+  {{- if or .Values.primary.service.annotations .Values.commonAnnotations }}
+  annotations:
+    {{- if .Values.commonAnnotations }}
+    {{- toYaml .Values.commonAnnotations | nindent 4 }}
+    {{- end }}
+    {{- if .Values.primary.service.annotations }}
+    {{- toYaml .Values.primary.service.annotations | nindent 4 }}
+    {{- end }}
+  {{- end }}
+spec:
+  type: {{ .Values.primary.service.type }}
+  {{- if and .Values.primary.service.clusterIP (eq .Values.primary.service.type "ClusterIP") }}
+  clusterIP: {{ .Values.primary.service.clusterIP }}
+  {{- end }}
+  sessionAffinity: {{ .Values.primary.service.sessionAffinity }}
+  {{- if .Values.primary.service.sessionAffinityConfig }}
+  sessionAffinityConfig:
+    {{- toYaml .Values.primary.service.sessionAffinityConfig | nindent 4 }}
+  {{- end }}
+  ports:
+    - name: mysql
+      port: {{ .Values.primary.service.ports.mysql }}
+      targetPort: mysql
+      protocol: TCP
+      {{- if and (or (eq .Values.primary.service.type "NodePort") (eq .Values.primary.service.type "LoadBalancer")) .Values.primary.service.nodePorts.mysql }}
+      nodePort: {{ .Values.primary.service.nodePorts.mysql }}
+      {{- end }}
+    {{- if .Values.primary.service.extraPorts }}
+    {{- toYaml .Values.primary.service.extraPorts | nindent 4 }}
+    {{- end }}
+  selector:
+    {{- include "mysql.primary.selectorLabels" . | nindent 4 }}
+---
+## Headless service — required by StatefulSet for DNS-based pod addressing
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "mysql.primary.headless.fullname" . }}
+  namespace: {{ include "mysql.namespace" . | quote }}
+  labels:
+    {{- include "mysql.labels" . | nindent 4 }}
+    app.kubernetes.io/component: primary
+  {{- if or .Values.primary.service.headless.annotations .Values.commonAnnotations }}
+  annotations:
+    {{- if .Values.commonAnnotations }}
+    {{- toYaml .Values.commonAnnotations | nindent 4 }}
+    {{- end }}
+    {{- if .Values.primary.service.headless.annotations }}
+    {{- toYaml .Values.primary.service.headless.annotations | nindent 4 }}
+    {{- end }}
+  {{- end }}
+spec:
+  type: ClusterIP
+  clusterIP: None
+  ports:
+    - name: mysql
+      port: {{ .Values.primary.service.ports.mysql }}
+      targetPort: mysql
+      protocol: TCP
+  selector:
+    {{- include "mysql.primary.selectorLabels" . | nindent 4 }}

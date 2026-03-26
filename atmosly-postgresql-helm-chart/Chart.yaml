@@ -1,0 +1,30 @@
+annotations:
+  category: Database
+  images: |
+    - name: postgresql
+      image: docker.io/postgres:16.1-alpine
+    - name: postgres-exporter
+      image: docker.io/prometheuscommunity/postgres-exporter:v0.15.0
+  licenses: Apache-2.0
+apiVersion: v2
+appVersion: "16.1.0"
+description: >
+  PostgreSQL self-managed standalone Helm chart for Atmosly datasources.
+  Non-HA, no replication, no backup/restore. Single primary instance only.
+home: https://atmosly-builder.github.io/atmosly-postgresql-helm-chart/
+icon: https://www.postgresql.org/media/img/about/press/elephant.png
+keywords:
+  - postgresql
+  - postgres
+  - database
+  - sql
+  - standalone
+  - atmosly
+maintainers:
+  - name: SquareOps
+    url: https://github.com/atmosly-builder
+name: postgresql
+sources:
+  - https://atmosly-builder.github.io/atmosly-postgresql-helm-chart/
+type: application
+version: 1.0.0

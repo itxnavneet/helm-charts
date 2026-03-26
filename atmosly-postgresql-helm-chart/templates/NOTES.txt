@@ -1,0 +1,41 @@
+CHART NAME: {{ .Chart.Name }}
+CHART VERSION: {{ .Chart.Version }}
+APP VERSION: {{ .Chart.AppVersion }}
+
+** Please be patient while the chart is being deployed **
+
+PostgreSQL can be accessed via port 5432 on the following DNS name from within your cluster:
+
+   {{ include "postgresql.primary.fullname" . }}.{{ include "postgresql.namespace" . }}.svc.{{ .Values.clusterDomain }}
+
+To get your postgres admin password:
+
+    export POSTGRES_PASSWORD=$(kubectl get secret --namespace {{ include "postgresql.namespace" . }} {{ include "postgresql.secretName" . }} \
+      -o jsonpath="{.data.postgres-password}" | base64 -d)
+
+To connect to your database:
+
+  1. Run a client pod:
+
+      kubectl run postgresql-client --rm --tty -i --restart='Never' \
+        --image docker.io/postgres:16.1-alpine \
+        --namespace {{ include "postgresql.namespace" . }} \
+        --env PGPASSWORD=$POSTGRES_PASSWORD \
+        --command -- bash
+
+  2. Connect to primary (read/write):
+
+      psql -h {{ include "postgresql.primary.fullname" . }}.{{ include "postgresql.namespace" . }}.svc.{{ .Values.clusterDomain }} \
+        -U {{ include "postgresql.username" . | default "postgres" }} \
+        -d {{ include "postgresql.database" . | default "postgres" }}
+
+{{- if .Values.metrics.enabled }}
+
+Metrics are exposed on port {{ .Values.metrics.containerPorts.metrics }} via the service:
+
+   {{ include "postgresql.metrics.fullname" . }}.{{ include "postgresql.namespace" . }}.svc.{{ .Values.clusterDomain }}:{{ .Values.metrics.service.ports.metrics }}/metrics
+
+{{- if .Values.metrics.serviceMonitor.enabled }}
+A ServiceMonitor has been created — Prometheus Operator will auto-discover this instance.
+{{- end }}
+{{- end }}

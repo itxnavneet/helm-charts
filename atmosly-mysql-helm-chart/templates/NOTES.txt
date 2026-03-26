@@ -1,0 +1,40 @@
+CHART NAME: {{ .Chart.Name }}
+CHART VERSION: {{ .Chart.Version }}
+APP VERSION: {{ .Chart.AppVersion }}
+
+** Please be patient while the chart is being deployed **
+
+MySQL can be accessed via port 3306 on the following DNS name from within your cluster:
+
+   {{ include "mysql.primary.fullname" . }}.{{ include "mysql.namespace" . }}.svc.{{ .Values.clusterDomain }}
+
+To get your root password:
+
+    export MYSQL_ROOT_PASSWORD=$(kubectl get secret --namespace {{ include "mysql.namespace" . }} {{ include "mysql.secretName" . }} \
+      -o jsonpath="{.data.mysql-root-password}" | base64 -d)
+
+To connect to your database:
+
+  1. Run a client pod:
+
+      kubectl run {{ include "mysql.fullname" . }}-client --rm --tty -i --restart='Never' \
+        --image docker.io/mysql:8.0.35 \
+        --namespace {{ include "mysql.namespace" . }} \
+        --env MYSQL_ROOT_PASSWORD=$MYSQL_ROOT_PASSWORD \
+        --command -- bash
+
+  2. Connect to the primary (read/write):
+
+      mysql -h {{ include "mysql.primary.fullname" . }}.{{ include "mysql.namespace" . }}.svc.{{ .Values.clusterDomain }} \
+        -uroot -p"$MYSQL_ROOT_PASSWORD"
+
+{{- if .Values.metrics.enabled }}
+
+Metrics are exposed on port {{ .Values.metrics.service.port }} via the service:
+
+   {{ printf "%s-metrics" (include "mysql.fullname" .) }}.{{ include "mysql.namespace" . }}.svc.{{ .Values.clusterDomain }}:{{ .Values.metrics.service.port }}/metrics
+
+{{- if .Values.metrics.serviceMonitor.enabled }}
+A ServiceMonitor has been created — Prometheus Operator will auto-discover this instance.
+{{- end }}
+{{- end }}

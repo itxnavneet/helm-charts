@@ -1,0 +1,346 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "mysql.primary.fullname" . }}
+  namespace: {{ include "mysql.namespace" . | quote }}
+  labels:
+    {{- include "mysql.labels" . | nindent 4 }}
+    app.kubernetes.io/component: primary
+  {{- if .Values.commonAnnotations }}
+  annotations:
+    {{- toYaml .Values.commonAnnotations | nindent 4 }}
+  {{- end }}
+spec:
+  ## Standalone — always 1 replica
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "mysql.primary.selectorLabels" . | nindent 6 }}
+  serviceName: {{ include "mysql.primary.headless.fullname" . }}
+  updateStrategy:
+    {{- toYaml .Values.primary.updateStrategy | nindent 4 }}
+  {{- if .Values.primary.podManagementPolicy }}
+  podManagementPolicy: {{ .Values.primary.podManagementPolicy }}
+  {{- end }}
+  {{- if .Values.primary.persistentVolumeClaimRetentionPolicy.enabled }}
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: {{ .Values.primary.persistentVolumeClaimRetentionPolicy.whenDeleted }}
+    whenScaled: {{ .Values.primary.persistentVolumeClaimRetentionPolicy.whenScaled }}
+  {{- end }}
+  template:
+    metadata:
+      annotations:
+        ## Roll pods when config changes
+        checksum/config: {{ include (print $.Template.BasePath "/primary/configmap.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secrets.yaml") . | sha256sum }}
+        {{- if .Values.primary.podAnnotations }}
+        {{- toYaml .Values.primary.podAnnotations | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "mysql.primary.selectorLabels" . | nindent 8 }}
+        {{- if .Values.primary.podLabels }}
+        {{- toYaml .Values.primary.podLabels | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "mysql.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken }}
+      {{- include "mysql.imagePullSecrets" . | nindent 6 }}
+      {{- if .Values.primary.hostAliases }}
+      hostAliases:
+        {{- toYaml .Values.primary.hostAliases | nindent 8 }}
+      {{- end }}
+      {{- if .Values.primary.priorityClassName }}
+      priorityClassName: {{ .Values.primary.priorityClassName | quote }}
+      {{- end }}
+      {{- if .Values.primary.runtimeClassName }}
+      runtimeClassName: {{ .Values.primary.runtimeClassName | quote }}
+      {{- end }}
+      {{- if .Values.primary.schedulerName }}
+      schedulerName: {{ .Values.primary.schedulerName | quote }}
+      {{- end }}
+      {{- if .Values.primary.terminationGracePeriodSeconds }}
+      terminationGracePeriodSeconds: {{ .Values.primary.terminationGracePeriodSeconds }}
+      {{- end }}
+      {{- if .Values.primary.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- toYaml .Values.primary.topologySpreadConstraints | nindent 8 }}
+      {{- end }}
+      {{- if .Values.primary.podSecurityContext.enabled }}
+      securityContext:
+        fsGroup: {{ .Values.primary.podSecurityContext.fsGroup }}
+      {{- end }}
+      {{- $affinity := include "mysql.primary.affinity" . }}
+      {{- if $affinity }}
+      affinity:
+        {{- $affinity | nindent 8 }}
+      {{- end }}
+      {{- if .Values.primary.nodeSelector }}
+      nodeSelector:
+        {{- toYaml .Values.primary.nodeSelector | nindent 8 }}
+      {{- end }}
+      {{- if .Values.primary.tolerations }}
+      tolerations:
+        {{- toYaml .Values.primary.tolerations | nindent 8 }}
+      {{- end }}
+
+      ##
+      ## Init Containers
+      ##
+      {{- if .Values.primary.initContainers }}
+      initContainers:
+        {{- toYaml .Values.primary.initContainers | nindent 8 }}
+      {{- end }}
+
+      ##
+      ## Containers
+      ##
+      containers:
+        ## -----------------------------------------------------------------------
+        ## MySQL Primary
+        ## -----------------------------------------------------------------------
+        - name: mysql
+          image: {{ include "mysql.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy | quote }}
+          {{- if .Values.primary.containerSecurityContext.enabled }}
+          securityContext:
+            runAsUser: {{ .Values.primary.containerSecurityContext.runAsUser }}
+            runAsNonRoot: {{ .Values.primary.containerSecurityContext.runAsNonRoot }}
+            allowPrivilegeEscalation: {{ .Values.primary.containerSecurityContext.allowPrivilegeEscalation }}
+            capabilities:
+              drop: {{ toJson .Values.primary.containerSecurityContext.capabilities.drop }}
+            seccompProfile:
+              type: {{ .Values.primary.containerSecurityContext.seccompProfile.type }}
+          {{- end }}
+          {{- if .Values.diagnosticMode.enabled }}
+          command: {{- toYaml .Values.diagnosticMode.command | nindent 12 }}
+          args: {{- toYaml .Values.diagnosticMode.args | nindent 12 }}
+          {{- else if .Values.primary.command }}
+          command: {{- toYaml .Values.primary.command | nindent 12 }}
+          {{- end }}
+          {{- if and (not .Values.diagnosticMode.enabled) .Values.primary.args }}
+          args: {{- toYaml .Values.primary.args | nindent 12 }}
+          {{- end }}
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "mysql.secretName" . }}
+                  key: mysql-root-password
+            {{- if .Values.auth.createDatabase }}
+            - name: MYSQL_DATABASE
+              value: {{ .Values.auth.database | quote }}
+            {{- end }}
+            {{- if .Values.auth.username }}
+            - name: MYSQL_USER
+              value: {{ .Values.auth.username | quote }}
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "mysql.secretName" . }}
+                  key: mysql-password
+            {{- end }}
+            {{- if .Values.primary.extraFlags }}
+            - name: MYSQL_EXTRA_FLAGS
+              value: {{ .Values.primary.extraFlags | quote }}
+            {{- end }}
+            {{- if .Values.primary.extraEnvVars }}
+            {{- toYaml .Values.primary.extraEnvVars | nindent 12 }}
+            {{- end }}
+          {{- if or .Values.primary.extraEnvVarsCM .Values.primary.extraEnvVarsSecret }}
+          envFrom:
+            {{- if .Values.primary.extraEnvVarsCM }}
+            - configMapRef:
+                name: {{ .Values.primary.extraEnvVarsCM }}
+            {{- end }}
+            {{- if .Values.primary.extraEnvVarsSecret }}
+            - secretRef:
+                name: {{ .Values.primary.extraEnvVarsSecret }}
+            {{- end }}
+          {{- end }}
+          ports:
+            - name: mysql
+              containerPort: 3306
+              protocol: TCP
+            {{- if .Values.primary.extraPorts }}
+            {{- toYaml .Values.primary.extraPorts | nindent 12 }}
+            {{- end }}
+          {{- if not .Values.diagnosticMode.enabled }}
+          {{- if .Values.primary.startupProbe.enabled }}
+          startupProbe:
+            exec:
+              command:
+                - /bin/bash
+                - -ec
+                - |
+                  password_aux="${MYSQL_ROOT_PASSWORD:-}"
+                  mysqladmin status -uroot -p"${password_aux}"
+            initialDelaySeconds: {{ .Values.primary.startupProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.primary.startupProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.primary.startupProbe.timeoutSeconds }}
+            successThreshold: {{ .Values.primary.startupProbe.successThreshold }}
+            failureThreshold: {{ .Values.primary.startupProbe.failureThreshold }}
+          {{- end }}
+          {{- if .Values.primary.livenessProbe.enabled }}
+          livenessProbe:
+            exec:
+              command:
+                - /bin/bash
+                - -ec
+                - |
+                  password_aux="${MYSQL_ROOT_PASSWORD:-}"
+                  mysqladmin status -uroot -p"${password_aux}"
+            initialDelaySeconds: {{ .Values.primary.livenessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.primary.livenessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.primary.livenessProbe.timeoutSeconds }}
+            successThreshold: {{ .Values.primary.livenessProbe.successThreshold }}
+            failureThreshold: {{ .Values.primary.livenessProbe.failureThreshold }}
+          {{- end }}
+          {{- if .Values.primary.readinessProbe.enabled }}
+          readinessProbe:
+            exec:
+              command:
+                - /bin/bash
+                - -ec
+                - |
+                  password_aux="${MYSQL_ROOT_PASSWORD:-}"
+                  mysqladmin status -uroot -p"${password_aux}"
+            initialDelaySeconds: {{ .Values.primary.readinessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.primary.readinessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.primary.readinessProbe.timeoutSeconds }}
+            successThreshold: {{ .Values.primary.readinessProbe.successThreshold }}
+            failureThreshold: {{ .Values.primary.readinessProbe.failureThreshold }}
+          {{- end }}
+          {{- end }}
+          {{- if .Values.primary.lifecycleHooks }}
+          lifecycle:
+            {{- toYaml .Values.primary.lifecycleHooks | nindent 12 }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.primary.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+              {{- if .Values.primary.persistence.subPath }}
+              subPath: {{ .Values.primary.persistence.subPath }}
+              {{- end }}
+            - name: config
+              mountPath: /etc/mysql/conf.d/my.cnf
+              subPath: my.cnf
+            {{- if or .Values.initdbScripts .Values.initdbScriptsConfigMap }}
+            - name: initdb
+              mountPath: /docker-entrypoint-initdb.d
+            {{- end }}
+            {{- if .Values.primary.extraVolumeMounts }}
+            {{- toYaml .Values.primary.extraVolumeMounts | nindent 12 }}
+            {{- end }}
+
+        ## -----------------------------------------------------------------------
+        ## mysqld-exporter sidecar (prom/mysqld-exporter — official image)
+        ## -----------------------------------------------------------------------
+        {{- if .Values.metrics.enabled }}
+        - name: metrics
+          image: {{ include "mysql.metrics.image" . }}
+          imagePullPolicy: {{ .Values.metrics.image.pullPolicy | quote }}
+          {{- if .Values.metrics.containerSecurityContext.enabled }}
+          securityContext:
+            runAsUser: {{ .Values.metrics.containerSecurityContext.runAsUser }}
+            runAsNonRoot: {{ .Values.metrics.containerSecurityContext.runAsNonRoot }}
+          {{- end }}
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "mysql.secretName" . }}
+                  key: mysql-root-password
+          command:
+            - /bin/sh
+            - -ec
+            - "printf '[client]\\nuser=root\\npassword=%s\\nhost=localhost\\nport=3306\\n' \"${MYSQL_ROOT_PASSWORD}\" > /tmp/exporter.cnf && exec /bin/mysqld_exporter \"$@\""
+            - --
+          args:
+            - --web.listen-address=:{{ .Values.metrics.service.port }}
+            - --config.my-cnf=/tmp/exporter.cnf
+            {{- range .Values.metrics.extraArgs.primary }}
+            - {{ . | quote }}
+            {{- end }}
+          ports:
+            - name: metrics
+              containerPort: {{ .Values.metrics.service.port }}
+              protocol: TCP
+          {{- if not .Values.diagnosticMode.enabled }}
+          {{- if .Values.metrics.livenessProbe.enabled }}
+          livenessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            initialDelaySeconds: {{ .Values.metrics.livenessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.metrics.livenessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.metrics.livenessProbe.timeoutSeconds }}
+            successThreshold: {{ .Values.metrics.livenessProbe.successThreshold }}
+            failureThreshold: {{ .Values.metrics.livenessProbe.failureThreshold }}
+          {{- end }}
+          {{- if .Values.metrics.readinessProbe.enabled }}
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            initialDelaySeconds: {{ .Values.metrics.readinessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.metrics.readinessProbe.periodSeconds }}
+            timeoutSeconds: {{ .Values.metrics.readinessProbe.timeoutSeconds }}
+            successThreshold: {{ .Values.metrics.readinessProbe.successThreshold }}
+            failureThreshold: {{ .Values.metrics.readinessProbe.failureThreshold }}
+          {{- end }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.metrics.resources | nindent 12 }}
+        {{- end }}
+
+        ## -----------------------------------------------------------------------
+        ## Extra sidecars (slow-log tail is defined here in values.yaml)
+        ## -----------------------------------------------------------------------
+        {{- if .Values.primary.sidecars }}
+        {{- toYaml .Values.primary.sidecars | nindent 8 }}
+        {{- end }}
+
+      volumes:
+        - name: config
+          configMap:
+            name: {{ if .Values.primary.existingConfigmap }}{{ .Values.primary.existingConfigmap }}{{ else }}{{ printf "%s-primary" (include "mysql.fullname" .) }}{{ end }}
+        {{- if or .Values.initdbScripts .Values.initdbScriptsConfigMap }}
+        - name: initdb
+          configMap:
+            name: {{ if .Values.initdbScriptsConfigMap }}{{ .Values.initdbScriptsConfigMap }}{{ else }}{{ printf "%s-initdb" (include "mysql.fullname" .) }}{{ end }}
+        {{- end }}
+        {{- if not .Values.primary.persistence.enabled }}
+        - name: data
+          emptyDir: {}
+        {{- end }}
+        {{- if .Values.primary.extraVolumes }}
+        {{- toYaml .Values.primary.extraVolumes | nindent 8 }}
+        {{- end }}
+
+  ## -------------------------------------------------------------------------
+  ## PVC templates (only created when persistence is enabled)
+  ## -------------------------------------------------------------------------
+  {{- if .Values.primary.persistence.enabled }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        {{- if .Values.primary.persistence.annotations }}
+        annotations:
+          {{- toYaml .Values.primary.persistence.annotations | nindent 10 }}
+        {{- end }}
+      spec:
+        accessModes:
+          {{- range .Values.primary.persistence.accessModes }}
+          - {{ . | quote }}
+          {{- end }}
+        {{- include "mysql.primary.storageClass" . | nindent 8 }}
+        resources:
+          requests:
+            storage: {{ .Values.primary.persistence.size | quote }}
+        {{- if .Values.primary.persistence.selector }}
+        selector:
+          {{- toYaml .Values.primary.persistence.selector | nindent 10 }}
+        {{- end }}
+  {{- end }}

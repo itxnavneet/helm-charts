@@ -1,0 +1,29 @@
+annotations:
+  category: Database
+  images: |
+    - name: redis
+      image: docker.io/redis:7.2.4-alpine
+    - name: redis-exporter
+      image: docker.io/oliver006/redis_exporter:v1.57.0
+  licenses: Apache-2.0
+apiVersion: v2
+appVersion: "7.2.4"
+description: >
+  Redis self-managed standalone Helm chart for Atmosly datasources.
+  Non-HA, no replication, no sentinel, no backup/restore. Single master only.
+home: https://atmosly-builder.github.io/atmosly-redis-helm-chart/
+icon: https://redis.io/wp-content/uploads/2024/04/Logotype.svg
+keywords:
+  - redis
+  - keyvalue
+  - database
+  - standalone
+  - atmosly
+maintainers:
+  - name: SquareOps
+    url: https://github.com/atmosly-builder
+name: redis
+sources:
+  - https://atmosly-builder.github.io/atmosly-redis-helm-chart/
+type: application
+version: 1.0.0

@@ -1,0 +1,29 @@
+annotations:
+  category: Database
+  images: |
+    - name: mongodb
+      image: docker.io/mongo:7.0.5
+    - name: mongodb-exporter
+      image: docker.io/percona/mongodb_exporter:0.40.0
+  licenses: Apache-2.0
+apiVersion: v2
+appVersion: "7.0.5"
+description: >
+  MongoDB self-managed standalone Helm chart for Atmosly datasources.
+  Non-HA, no replicaset, no arbiter, no backup/restore. Single standalone instance only.
+home: https://atmosly-builder.github.io/atmosly-mongo-helm-chart/
+icon: https://www.mongodb.com/assets/images/global/favicon.ico
+keywords:
+  - mongodb
+  - database
+  - nosql
+  - standalone
+  - atmosly
+maintainers:
+  - name: SquareOps
+    url: https://github.com/atmosly-builder
+name: mongodb
+sources:
+  - https://atmosly-builder.github.io/atmosly-mongo-helm-chart/
+type: application
+version: 1.0.0

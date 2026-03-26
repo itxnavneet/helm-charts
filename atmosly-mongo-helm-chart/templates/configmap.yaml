@@ -1,0 +1,16 @@
+{{- if and .Values.configuration (not .Values.existingConfigmap) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ printf "%s-configuration" (include "mongodb.fullname" .) }}
+  namespace: {{ include "mongodb.namespace" . | quote }}
+  labels:
+    {{- include "mongodb.labels" . | nindent 4 }}
+  {{- if .Values.commonAnnotations }}
+  annotations:
+    {{- toYaml .Values.commonAnnotations | nindent 4 }}
+  {{- end }}
+data:
+  mongod.conf: |-
+    {{ .Values.configuration | nindent 4 }}
+{{- end }}
