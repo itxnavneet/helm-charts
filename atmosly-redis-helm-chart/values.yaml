@@ -188,7 +188,7 @@ master:
     sizeLimit: ""
     path: /data
     subPath: ""
-    storageClass: "standard"
+    storageClass: ""
     accessModes:
       - ReadWriteOnce
     size: 8Gi
