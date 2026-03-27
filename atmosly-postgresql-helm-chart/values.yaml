@@ -251,7 +251,7 @@ primary:
     ## Official postgres:alpine data directory
     mountPath: /var/lib/postgresql/data
     subPath: ""
-    storageClass: "standard"
+    storageClass: ""
     accessModes:
       - ReadWriteOnce
     size: 8Gi
