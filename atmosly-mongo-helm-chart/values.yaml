@@ -195,7 +195,7 @@ persistence:
   medium: ""
   existingClaim: ""
   persistentVolumeReclaimPolicy: Delete
-  storageClass: "standard"
+  storageClass: ""
   accessModes:
     - ReadWriteOnce
   size: 8Gi
